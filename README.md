@@ -8,8 +8,8 @@ construir una cola de listos que recibirá el simulador de planificadores.
 
 ## Flujo propuesto
 
-1. **Capturar una muestra del sistema.** Registrar, como mínimo, el PID, el
-   nombre y el tiempo de CPU acumulado de cada proceso.
+1. **Capturar una muestra del sistema.** Registrar, como mínimo, el PID, la
+   fecha de creación, el nombre y el tiempo de CPU acumulado de cada proceso.
 2. **Repetir la captura.** `capturas` indica cuántas muestras se tomarán e
    `intervalo` indica cuánto tiempo se esperará entre ellas.
 3. **Estimar la ráfaga observada.** Comparar el tiempo de CPU acumulado de un
@@ -75,11 +75,33 @@ intervalos observados**; no predice cuánto CPU necesita el proceso para
 terminar. Un proceso puede utilizar varios núcleos, por lo que su consumo de
 CPU, expresado en milisegundos, puede superar la duración real de un intervalo.
 
+## Comandos para ejecutar el proyecto
+
+Ejecuta estos comandos desde la carpeta raíz del proyecto.
+
+Instala las dependencias necesarias:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Para probar la captura de procesos sin ejecutar el programa principal:
+
+```bash
+python probar_captura.py --limite 5 --intervalo 0.1 --capturas 10
+```
+
+Para probar el programa principal:
+
+```bash
+python main.py
+```
+
 ## Estado actual del código
 
-- [libs/captura.py](./libs/captura.py) ya incluye los parámetros `limite`,
-  `intervalo` y `capturas`, y valida los dos primeros. Aún falta implementar
-  la toma repetida de muestras y la construcción de la cola.
+- [libs/captura.py](./libs/captura.py) toma muestras repetidas, calcula las
+  ráfagas observadas y construye la cola de listos. Valida `limite`,
+  `intervalo` y `capturas`.
 - [main.py](./main.py) actualmente espera una sola lista de procesos. Habrá que
   ajustarlo cuando se defina el formato final de la cola.
 - La implementación del planificador y la visualización todavía están
