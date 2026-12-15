@@ -64,9 +64,26 @@ construir una cola de listos que recibirá el simulador de planificadores.
    intervalos registrados. `llegada` representará el instante relativo en que
    se detectó por primera vez el proceso. `rafaga` y `llegada` se expresarán
    en milisegundos.
-5. **Planificar y mostrar resultados.** El planificador recibirá la cola y
-   devolverá el orden de atención o diagrama de Gantt y el tiempo de espera
-   promedio.
+5. **Planificar y obtener resultados.** `planificador` recibe la cola y el
+   nombre del algoritmo (`FCFS`, `SJF` o `RR`). Para `RR` también recibe el
+   quantum. Devuelve una tupla con el diagrama de Gantt y el tiempo de espera
+   promedio:
+
+   ```text
+   (gantt, espera_promedio)
+   ```
+
+   `gantt` es una lista de tuplas `((pid, creacion), inicio, fin)`. El primer
+   elemento identifica el proceso mediante su PID y fecha de creación; `inicio`
+   y `fin` delimitan el intervalo de ejecución en el diagrama. En `FCFS` y `SJF`
+   no expropiativo, cada intervalo abarca la ráfaga completa. En `RR`, cada
+   intervalo corresponde a un turno y termina cuando el proceso completa su
+   ráfaga o se agota el quantum. `espera_promedio` es el promedio de los tiempos
+   de espera calculados hasta la finalización de cada proceso. Los tiempos de
+   planificación usan las mismas unidades que `llegada` y `rafaga`
+   (milisegundos en la cola construida por la captura); `creacion` solo forma
+   parte de la identidad del proceso. Si la lista está vacía, devuelve
+   `([], 0.0)`.
 
 ## Interpretación de las mediciones
 
@@ -97,12 +114,20 @@ Para probar el programa principal:
 python main.py
 ```
 
+Para ejecutar las pruebas:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
 ## Estado actual del código
 
 - [libs/captura.py](./libs/captura.py) toma muestras repetidas, calcula las
   ráfagas observadas y construye la cola de listos. Valida `limite`,
   `intervalo` y `capturas`.
-- [main.py](./main.py) actualmente espera una sola lista de procesos. Habrá que
-  ajustarlo cuando se defina el formato final de la cola.
-- La implementación del planificador y la visualización todavía están
-  pendientes.
+- [libs/planificador.py](./libs/planificador.py) implementa FCFS, SJF no
+  expropiativo y Round Robin, además de validar los datos de entrada y calcular
+  el tiempo de espera promedio.
+- [main.py](./main.py) usa SJF y llama a las funciones de visualización. El
+  módulo `visualizacion` aún no está incluido en el proyecto, por lo que el
+  programa principal todavía no puede ejecutarse.
