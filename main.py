@@ -3,43 +3,114 @@ import math
 
 from libs.captura import capturar_procesos_reales
 from libs.planificador import planificador
-from libs.visualizacion import visualizar_cola_listos, visualizar_gantt
+from libs.visualizacion import (
+    visualizar_cola_listos,
+    visualizar_gantt,
+    visualizar_gantt_grafico,
+)
+
+
+def _leer_entero(mensaje: str) -> int:
+    while True:
+        try:
+            return int(input(mensaje).strip())
+        except ValueError:
+            print("Entrada inválida: ingresa un número entero.")
+
+
+def _leer_quantum_menu() -> float:
+    while True:
+        raw = input("Quantum en ms (Enter para 10.0): ").strip()
+        if not raw:
+            return 10.0
+        try:
+            quantum = float(raw)
+        except ValueError:
+            print("Entrada inválida: ingresa un número válido.")
+            continue
+        if not math.isfinite(quantum) or quantum <= 0:
+            print("El quantum debe ser un número finito mayor que cero.")
+            continue
+        return quantum
+
+
+def _calcular_tiempo_ocio(gantt) -> float:
+    tiempo_ocio = 0.0
+    fin_anterior = 0
+    for _, inicio, fin in gantt:
+        if inicio > fin_anterior:
+            tiempo_ocio += inicio - fin_anterior
+        fin_anterior = fin
+    return tiempo_ocio
+
+
+def _ejecutar_algoritmo(lista, algoritmo: str, quantum: float) -> None:
+    if algoritmo == "RR":
+        etiqueta_alg = f"RR (quantum: {quantum:g} ms)"
+    else:
+        etiqueta_alg = algoritmo
+
+    print(f"\nResultados de {etiqueta_alg}")
+
+    gantt, tiempo_espera_promedio = planificador(
+        lista,
+        algoritmo=algoritmo,
+        quantum=quantum,
+    )
+    tiempo_total = max((fin for _, _, fin in gantt), default=0)
+    tiempo_ocio = _calcular_tiempo_ocio(gantt)
+
+    visualizar_gantt(gantt)
+    print(f"Tiempo total transcurrido (incluye ocio): {tiempo_total:.2f} ms")
+    print(f"Tiempo ocioso del CPU: {tiempo_ocio:.2f} ms")
+    print(f"Tiempo de espera promedio: {tiempo_espera_promedio:.2f} ms")
+
+    visualizar_gantt_grafico(
+        gantt,
+        titulo=f"Diagrama de Gantt - {etiqueta_alg}",
+    )
+
+
+def _menu_planificador(lista) -> None:
+    opciones = {
+        1: "FCFS",
+        2: "SJF",
+        3: "RR",
+    }
+
+    while True:
+        print("\n--- Menú de planificadores ---")
+        print("1. FCFS (First-Come, First-Served)")
+        print("2. SJF (Shortest Job First)")
+        print("3. RR (Round Robin)")
+        print("4. Todos (FCFS, SJF y RR)")
+        print("0. Salir")
+
+        opcion = _leer_entero("Selecciona una opción (int): ")
+
+        if opcion == 0:
+            print("Saliendo del menú...")
+            break
+        if opcion in opciones:
+            algoritmo = opciones[opcion]
+            quantum = _leer_quantum_menu() if algoritmo == "RR" else 10.0
+            _ejecutar_algoritmo(lista, algoritmo, quantum)
+        elif opcion == 4:
+            quantum = _leer_quantum_menu()
+            for alg in ("FCFS", "SJF", "RR"):
+                _ejecutar_algoritmo(lista, alg, quantum)
+        else:
+            print("Opción fuera de rango. Elige entre 0 y 4.")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Captura procesos y compara algoritmos de planificación."
+        description="Captura procesos y selecciona algoritmos desde un menú."
     )
     parser.add_argument("--limite", type=int, default=10)
     parser.add_argument("--intervalo", type=float, default=1.0)
     parser.add_argument("--capturas", type=int, default=10)
-    parser.add_argument(
-        "-v",
-        "--verbose",
-        action="store_true",
-        help="mostrar los diagramas de Gantt",
-    )
-    parser.add_argument(
-        "--algoritmos",
-        nargs="+",
-        type=str.upper,
-        choices=("FCFS", "SJF", "RR"),
-        default=["SJF"],
-        metavar="ALGORITMO",
-        help="algoritmos que se ejecutarán (por defecto: SJF)",
-    )
-    parser.add_argument(
-        "--quantum",
-        type=float,
-        action="append",
-        help="quantum en ms para Round Robin; repítelo para comparar valores",
-    )
     args = parser.parse_args(argv)
-    if args.quantum and "RR" not in args.algoritmos:
-        parser.error("--quantum requiere incluir RR en --algoritmos")
-    quantums = args.quantum or [10.0]
-    if any(not math.isfinite(quantum) or quantum <= 0 for quantum in quantums):
-        parser.error("cada quantum debe ser un número finito mayor que cero")
 
     print(
         f"Capturando {args.capturas} muestras "
@@ -55,39 +126,10 @@ def main(argv=None):
     visualizar_cola_listos(lista)
     print(f"Número de procesos: {len(lista)}")
 
-    for algoritmo in args.algoritmos:
-        quantums_algoritmo = quantums if algoritmo == "RR" else [10.0]
-        for quantum in quantums_algoritmo:
-            if algoritmo == "RR":
-                print(f"\nResultados de RR (quantum: {quantum:g} ms)")
-            else:
-                print(f"\nResultados de {algoritmo}")
-
-            gantt, tiempo_espera_promedio = planificador(
-                lista,
-                algoritmo=algoritmo,
-                quantum=quantum,
-            )
-            tiempo_total = max((fin for _, _, fin in gantt), default=0)
-
-            tiempo_ocio = 0
-            fin_anterior = 0
-            for _, inicio, fin in gantt:
-                if inicio > fin_anterior:
-                    tiempo_ocio += inicio - fin_anterior
-                fin_anterior = fin
-
-            if args.verbose:
-                visualizar_gantt(gantt)
-            print(
-                f"Tiempo total transcurrido (incluye ocio): "
-                f"{tiempo_total:.2f} ms"
-            )
-            print(f"Tiempo ocioso del CPU: {tiempo_ocio:.2f} ms")
-            print(
-                f"Tiempo de espera promedio: "
-                f"{tiempo_espera_promedio:.2f} ms"
-            )
+    try:
+        _menu_planificador(lista)
+    except (EOFError, KeyboardInterrupt):
+        print("\nEntrada interrumpida. Saliendo...")
 
 
 if __name__ == "__main__":
