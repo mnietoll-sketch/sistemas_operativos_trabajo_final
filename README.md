@@ -6,12 +6,13 @@ Observar procesos reales del sistema operativo mediante varias capturas, estimar
 el tiempo de CPU consumido entre ellas y utilizar esas observaciones para
 construir una cola de listos que recibirá el simulador de planificadores.
 
-## Flujo propuesto
+## Flujo del programa
 
 1. **Capturar una muestra del sistema.** Registrar, como mínimo, el PID, la
    fecha de creación, el nombre y el tiempo de CPU acumulado de cada proceso.
 2. **Repetir la captura.** `capturas` indica cuántas muestras se tomarán e
-   `intervalo` indica cuánto tiempo se esperará entre ellas.
+   `intervalo` indica cuánto tiempo se esperará entre ellas, expresado en
+   segundos.
 3. **Estimar la ráfaga observada.** Comparar el tiempo de CPU acumulado de un
    proceso entre dos muestras consecutivas:
 
@@ -83,7 +84,16 @@ construir una cola de listos que recibirá el simulador de planificadores.
    planificación usan las mismas unidades que `llegada` y `rafaga`
    (milisegundos en la cola construida por la captura); `creacion` solo forma
    parte de la identidad del proceso. Si la lista está vacía, devuelve
-   `([], 0.0)`.
+   `([], 0.0)`. Al mostrar el Gantt en terminal, los segmentos se distribuyen
+   en filas para que cada línea tenga como máximo 80 caracteres.
+6. **Mostrar los resultados en el terminal.** `visualizar_cola_listos` presenta
+   los procesos capturados en una tabla. La opción `-v` (`--verbose`) muestra
+   también el diagrama de Gantt, incluidos los intervalos de inactividad del
+   CPU. Al final, `main.py` informa el número de procesos de la cola, el tiempo
+   total transcurrido desde `t = 0` hasta el fin del último intervalo (incluye
+   la inactividad), el tiempo ocioso acumulado del CPU y el tiempo de espera
+   promedio. Estas métricas se expresan en milisegundos, salvo el número de
+   procesos.
 
 ## Interpretación de las mediciones
 
@@ -111,8 +121,32 @@ python probar_captura.py --limite 5 --intervalo 0.1 --capturas 10
 Para probar el programa principal:
 
 ```bash
-python main.py
+python main.py -v
 ```
+
+Puedes configurar la captura y ejecutar varios algoritmos sobre la misma cola
+de procesos:
+
+```bash
+python main.py -v --limite 5 --intervalo 0.1 --capturas 10 --algoritmos FCFS SJF RR --quantum 2 --quantum 5
+```
+
+`--limite`, `--intervalo` y `--capturas` configuran la captura; `--algoritmos`
+acepta uno o más valores de entre `FCFS`, `SJF` y `RR`. `--intervalo` se
+expresa en segundos. `--quantum` se expresa en milisegundos, igual que las
+ráfagas, y puede repetirse para ejecutar RR con cada valor indicado. Si RR está
+seleccionado y no se indica `--quantum`, se usa 10 ms. `-v` o `--verbose`
+muestra los diagramas de Gantt; sin esa opción, se omiten. Por defecto, se
+ejecuta SJF y se usan los parámetros predeterminados de captura.
+
+Para guardar la salida del programa en `resultados.txt` en lugar de mostrarla
+en la terminal:
+
+```bash
+python main.py -v --limite 5 --intervalo 0.1 --capturas 10 --algoritmos FCFS SJF RR --quantum 2 --quantum 5 > resultados.txt
+```
+
+El operador `>` reemplaza el contenido del archivo si ya existe.
 
 Para ejecutar las pruebas:
 
@@ -120,14 +154,39 @@ Para ejecutar las pruebas:
 python -m unittest discover -s tests -v
 ```
 
+## Prueba recomendada
+
+Este comando captura procesos durante 15 muestras, separadas por 3 segundos,
+ejecuta los tres planificadores y prueba Round Robin con cuatro quantums. `-v`
+incluye los diagramas de Gantt en la salida guardada:
+
+```bash
+python main.py -v --limite 5 --intervalo 3 --capturas 15 --algoritmos FCFS SJF RR --quantum 10 --quantum 100 --quantum 1000 --quantum 10000 > resultados.txt
+```
+
+La captura tarda al menos unos 42 segundos, más el tiempo necesario para tomar
+cada muestra. Mientras se ejecuta, puedes usar el navegador (por ejemplo,
+cargar y recorrer páginas), reproducir música o abrir un juego para observar
+procesos con distinta actividad de CPU. También puedes cerrar normalmente una
+aplicación que ya no necesites; guarda antes cualquier trabajo y no cierres
+procesos del sistema. `resultados.txt` se sobrescribe en cada ejecución y está
+excluido de Git.
+
 ## Estado actual del código
 
-- [libs/captura.py](./libs/captura.py) toma muestras repetidas, calcula las
-  ráfagas observadas y construye la cola de listos. Valida `limite`,
-  `intervalo` y `capturas`.
+- [libs/captura.py](./libs/captura.py) toma muestras repetidas de procesos,
+  estima sus ráfagas observadas y construye la cola de listos. Valida los
+  parámetros `limite`, `intervalo` y `capturas`.
 - [libs/planificador.py](./libs/planificador.py) implementa FCFS, SJF no
-  expropiativo y Round Robin, además de validar los datos de entrada y calcular
-  el tiempo de espera promedio.
-- [main.py](./main.py) usa SJF y llama a las funciones de visualización. El
-  módulo `visualizacion` aún no está incluido en el proyecto, por lo que el
-  programa principal todavía no puede ejecutarse.
+  expropiativo y Round Robin. Devuelve los intervalos del diagrama de Gantt y
+  calcula el tiempo de espera promedio.
+- [libs/visualizacion.py](./libs/visualizacion.py) imprime la cola de listos y
+  el diagrama de Gantt en el terminal; divide este último en filas de hasta 80
+  caracteres.
+- [main.py](./main.py) permite configurar la captura y seleccionar uno o más
+  algoritmos. Captura los procesos una sola vez y reutiliza la misma cola para
+  cada planificación; permite ejecutar Round Robin con varios quantums,
+  mostrar los diagramas con `-v` e informa el tiempo total transcurrido, el
+  tiempo ocioso del CPU y el tiempo de espera promedio.
+- [tests/](./tests) contiene pruebas del flujo principal, el planificador y la
+  visualización. Se ejecutan con `python -m unittest discover -s tests -v`.
