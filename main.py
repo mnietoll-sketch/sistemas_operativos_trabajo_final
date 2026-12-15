@@ -1,5 +1,7 @@
 import argparse
 import math
+import os
+
 
 from libs.captura import capturar_procesos_reales
 from libs.planificador import planificador
@@ -8,6 +10,8 @@ from libs.visualizacion import (
     visualizar_gantt,
     visualizar_gantt_grafico,
 )
+
+os.environ.setdefault("QT_LOGGING_RULES", "*=false")
 
 
 def _leer_entero(mensaje: str) -> int:
@@ -44,9 +48,16 @@ def _calcular_tiempo_ocio(gantt) -> float:
     return tiempo_ocio
 
 
+def _asegurar_boletos(lista, boletos_defecto: int = 10):
+    for proceso in lista:
+        if isinstance(proceso, dict) and "boletos" not in proceso:
+            proceso["boletos"] = boletos_defecto
+    return lista
+
+
 def _ejecutar_algoritmo(lista, algoritmo: str, quantum: float) -> None:
-    if algoritmo == "RR":
-        etiqueta_alg = f"RR (quantum: {quantum:g} ms)"
+    if algoritmo in ("RR", "LOTTERY"):
+        etiqueta_alg = f"{algoritmo} (quantum: {quantum:g} ms)"
     else:
         etiqueta_alg = algoritmo
 
@@ -76,6 +87,7 @@ def _menu_planificador(lista) -> None:
         1: "FCFS",
         2: "SJF",
         3: "RR",
+        4: "LOTTERY",
     }
 
     while True:
@@ -83,7 +95,8 @@ def _menu_planificador(lista) -> None:
         print("1. FCFS (First-Come, First-Served)")
         print("2. SJF (Shortest Job First)")
         print("3. RR (Round Robin)")
-        print("4. Todos (FCFS, SJF y RR)")
+        print("4. LOTTERY (Lottery Scheduling)")
+        print("5. Todos (FCFS, SJF, RR y LOTTERY)")
         print("0. Salir")
 
         opcion = _leer_entero("Selecciona una opción (int): ")
@@ -93,14 +106,16 @@ def _menu_planificador(lista) -> None:
             break
         if opcion in opciones:
             algoritmo = opciones[opcion]
-            quantum = _leer_quantum_menu() if algoritmo == "RR" else 10.0
+            quantum = (
+                _leer_quantum_menu() if algoritmo in ("RR", "LOTTERY") else 10.0
+            )
             _ejecutar_algoritmo(lista, algoritmo, quantum)
-        elif opcion == 4:
+        elif opcion == 5:
             quantum = _leer_quantum_menu()
-            for alg in ("FCFS", "SJF", "RR"):
+            for alg in ("FCFS", "SJF", "RR", "LOTTERY"):
                 _ejecutar_algoritmo(lista, alg, quantum)
         else:
-            print("Opción fuera de rango. Elige entre 0 y 4.")
+            print("Opción fuera de rango. Elige entre 0 y 5.")
 
 
 def main(argv=None):
@@ -110,6 +125,7 @@ def main(argv=None):
     parser.add_argument("--limite", type=int, default=10)
     parser.add_argument("--intervalo", type=float, default=1.0)
     parser.add_argument("--capturas", type=int, default=10)
+    parser.add_argument("--boletos", type=int, default=10)
     args = parser.parse_args(argv)
 
     print(
@@ -122,6 +138,7 @@ def main(argv=None):
         intervalo=args.intervalo,
         capturas=args.capturas,
     )
+    _asegurar_boletos(lista, boletos_defecto=args.boletos)
 
     visualizar_cola_listos(lista)
     print(f"Número de procesos: {len(lista)}")
