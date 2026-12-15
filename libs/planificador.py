@@ -1,7 +1,8 @@
 import math
+import random
 
 
-def _validar_lista(lista):
+def _validar_lista(lista, exigir_boletos=False):
     if isinstance(lista, (str, bytes)) or not isinstance(lista, (list, tuple)):
         raise TypeError("lista debe ser una secuencia de procesos")
 
@@ -23,6 +24,17 @@ def _validar_lista(lista):
                 raise ValueError(f"{campo} debe ser finito")
             if valor < 0:
                 raise ValueError(f"{campo} no puede ser negativo")
+
+        if exigir_boletos or "boletos" in proceso:
+            if "boletos" not in proceso:
+                raise ValueError(
+                    f"el proceso en la posición {indice} no tiene el campo 'boletos'"
+                )
+            boletos = proceso["boletos"]
+            if isinstance(boletos, bool) or not isinstance(boletos, (int, float)):
+                raise TypeError("boletos debe ser un número")
+            if not math.isfinite(boletos) or boletos <= 0:
+                raise ValueError("boletos debe ser un número finito mayor que cero")
 
 
 def _fcfs(lista):
@@ -96,23 +108,68 @@ def _round_robin(lista, quantum):
     return gantt, fin
 
 
+def _lottery(lista, quantum=1, rng=None):
+    if rng is None:
+        rng = random
+
+    gantt, fin, t = [], {}, 0
+    restante = [p["rafaga"] for p in lista]
+    pendientes = [i for i, p in enumerate(lista) if p["rafaga"] > 0]
+
+    for i, p in enumerate(lista):
+        if p["rafaga"] == 0:
+            fin[i] = p["llegada"]
+
+    while pendientes:
+        listos = [i for i in pendientes if lista[i]["llegada"] <= t]
+        if not listos:
+            t = min(lista[i]["llegada"] for i in pendientes)
+            continue
+
+        total_boletos = sum(lista[i]["boletos"] for i in listos)
+        ganador = rng.uniform(0, total_boletos)
+
+        acumulado = 0
+        elegido = listos[-1]
+        for i in listos:
+            acumulado += lista[i]["boletos"]
+            if ganador <= acumulado:
+                elegido = i
+                break
+
+        uso = min(quantum, restante[elegido])
+        gantt.append(
+            ((lista[elegido]["pid"], lista[elegido]["creacion"]), t, t + uso)
+        )
+        t += uso
+        restante[elegido] -= uso
+
+        if restante[elegido] == 0:
+            fin[elegido] = t
+            pendientes.remove(elegido)
+
+    return gantt, fin
+
 def planificador(lista, algoritmo="FCFS", quantum=10):
     algoritmos = {
         "FCFS": _fcfs,
         "SJF": _sjf,
         "RR": lambda l: _round_robin(l, quantum),
+        "LOTTERY": lambda l: _lottery(l, quantum=quantum),
     }
     clave = str(algoritmo).upper()
     if clave not in algoritmos:
-        raise ValueError(f"Algoritmo no soportado: {algoritmo!r} (use FCFS, SJF o RR)")
-    if clave == "RR":
+        raise ValueError(
+            f"Algoritmo no soportado: {algoritmo!r} (use FCFS, SJF, RR o LOTTERY)"
+        )
+    if clave in ("RR", "LOTTERY"):
         if isinstance(quantum, bool) or not isinstance(quantum, (int, float)):
             raise TypeError("quantum debe ser un número")
         if not math.isfinite(quantum):
             raise ValueError("quantum debe ser finito")
         if quantum <= 0:
             raise ValueError("quantum debe ser mayor que cero")
-    _validar_lista(lista)
+    _validar_lista(lista, exigir_boletos=(clave == "LOTTERY"))
     if not lista:
         return [], 0.0
 
