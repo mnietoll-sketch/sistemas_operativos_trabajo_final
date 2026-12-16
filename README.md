@@ -10,7 +10,10 @@ construir una cola de listos que recibirá el simulador de planificadores.
 
 1. **Capturar una muestra del sistema.** Registrar, como mínimo, el PID, la
    fecha de creación, el nombre y el tiempo de CPU acumulado de cada proceso.
-   También se intenta leer su prioridad para calcular sus boletos de Lottery.
+   Se excluye el proceso especial `Idle`; si un proceso desaparece o no se
+   pueden consultar sus datos esenciales, se omite de esa muestra. También se
+   intenta leer su prioridad para calcular sus boletos de Lottery; si solo esa
+   lectura falla, se usa la cantidad base de boletos.
 2. **Repetir la captura.** `capturas` indica cuántas muestras se tomarán e
    `intervalo` indica cuánto tiempo se esperará entre ellas, expresado en
    segundos.
@@ -35,7 +38,8 @@ construir una cola de listos que recibirá el simulador de planificadores.
   listos, se agrega a una lista temporal. Si es un proceso nuevo, se incorpora
   al conjunto como candidato y esa captura se usa como su línea base.
 - Si el proceso ya tiene una entrada en la cola de listos, se suma a su ráfaga
-  el tiempo de CPU observado en el intervalo actual.
+  el tiempo de CPU observado en el intervalo actual y se actualizan sus boletos
+  según la prioridad leída.
 - Entre los demás procesos con una ráfaga positiva, se seleccionarán hasta
   `limite` entradas con las ráfagas más altas para agregarlas a la cola de
   listos. Para relacionar las observaciones con el proceso se usarán el PID y
@@ -51,7 +55,7 @@ construir una cola de listos que recibirá el simulador de planificadores.
 - Cada candidato almacenará los siguientes datos:
 
   ```text
-  pid, creacion, nombre, llegada
+  pid, creacion, nombre, cpu_acumulado, prioridad, llegada
   ```
 
 4. **Construir la cola de listos.** Cada entrada incluirá los datos que
@@ -87,14 +91,16 @@ construir una cola de listos que recibirá el simulador de planificadores.
    (milisegundos en la cola construida por la captura); `creacion` solo forma
    parte de la identidad del proceso. Si la lista está vacía, devuelve
    `([], 0.0)`. Al mostrar el Gantt en terminal, los segmentos se distribuyen
-   en filas para que cada línea tenga como máximo 80 caracteres.
+   en filas para que cada línea tenga como máximo 80 caracteres. Los huecos
+   entre ejecuciones se muestran como tiempo de `OCIO`.
 6. **Mostrar los resultados.** `main.py` presenta los procesos capturados en
    una tabla, informa el número de procesos y muestra la suma de sus ráfagas
    capturadas como tiempo total de CPU. Para cada algoritmo informa el tiempo
    de espera promedio. `-v` (`--verbose`) muestra el Gantt en texto. Cada Gantt
-   se guarda como PNG en `img/`, con fecha y hora en el título y en el nombre
-   del archivo. `-d` (`--display`) además abre el gráfico con Matplotlib. Los
-   tiempos se expresan en milisegundos.
+   con segmentos se guarda como PNG en `img/`, con fecha y hora en el título y
+   en el nombre del archivo. `-d` (`--display`) además abre el gráfico con
+   Matplotlib. Si el Gantt está vacío, se informa que no hay intervalos y no se
+   guarda una imagen. Los tiempos se expresan en milisegundos.
 
 ## Interpretación de las mediciones
 
@@ -102,6 +108,23 @@ La ráfaga acumulada representa el **tiempo de CPU consumido durante los
 intervalos observados**; no predice cuánto CPU necesita el proceso para
 terminar. Un proceso puede utilizar varios núcleos, por lo que su consumo de
 CPU, expresado en milisegundos, puede superar la duración real de un intervalo.
+
+## Prioridad y boletos de Lottery
+
+La prioridad se representa de forma distinta según el sistema operativo.
+Windows usa clases ordenadas de `IDLE` (menor prioridad) a `REALTIME` (mayor);
+Unix usa el valor *nice*, donde un número menor significa mayor prioridad.
+
+`--boletos` define la base para la prioridad normal y para procesos cuya
+prioridad no se pueda leer (10 por defecto). En Windows, los factores son 0.2
+para `IDLE`, 0.5 para `BELOW_NORMAL`, 1 para `NORMAL`, 1.5 para `ABOVE_NORMAL`,
+2 para `HIGH` y 2.5 para `REALTIME`. En Unix se calcula
+`round(base * 2 ** (-nice / 10))`. El resultado es al menos un boleto.
+
+En cada turno, Lottery sortea entre los boletos de los procesos listos. La
+probabilidad de cada proceso es `sus boletos / total de boletos listos`. Una
+prioridad mayor aumenta esa probabilidad, pero no garantiza que el proceso se
+ejecute primero.
 
 ## Ráfagas de duración cero
 
@@ -151,19 +174,11 @@ se expresa en segundos. `--algoritmos` acepta uno o más valores de entre
 `FCFS`, `SJF`, `RR` y `LOTTERY`; si se omite, se ejecuta SJF.
 `--quantum` se expresa en milisegundos y puede repetirse. Cada quantum indicado
 se usa para cada algoritmo seleccionado entre RR y Lottery; si no se indica,
-ambos usan 10 ms. `--boletos` establece la base de boletos para prioridad normal
-y para los procesos cuya prioridad no se pueda leer (10 por defecto). La
-prioridad se representa de forma distinta según el sistema operativo:
-Windows usa clases ordenadas de `IDLE` (menor prioridad) a `REALTIME` (mayor);
-Unix usa el valor *nice*, donde un número menor significa mayor prioridad.
-Lottery convierte esas prioridades en boletos: en Windows, los factores son
-0.2 para `IDLE`, 0.5 para `BELOW_NORMAL`, 1 para `NORMAL`, 1.5 para
-`ABOVE_NORMAL`, 2 para `HIGH` y 2.5 para `REALTIME`; en Unix se calcula
-`round(base * 2 ** (-nice / 10))`. El resultado es al menos un boleto, así que
-una prioridad mayor aumenta la probabilidad de ganar el sorteo, pero no
-garantiza que el proceso se ejecute primero. `-v` o `--verbose` muestra el Gantt
-en texto. Los gráficos se guardan en `img/` automáticamente; `-d` o
-`--display` también los abre con Matplotlib. `-v` y `-d` son independientes.
+ambos usan 10 ms. `--boletos` define la base de boletos (10 por defecto); la
+sección «Prioridad y boletos de Lottery» explica cómo se asignan. `-v` o
+`--verbose` muestra el Gantt en texto. Los gráficos con segmentos se guardan
+automáticamente en `img/`; `-d` o `--display` también los abre con Matplotlib.
+`-v` y `-d` son independientes.
 
 Para guardar la salida de texto del programa en `resultados.txt`:
 
