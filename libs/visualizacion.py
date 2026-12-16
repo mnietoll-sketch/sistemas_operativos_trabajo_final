@@ -1,136 +1,265 @@
-import argparse
 import math
 
-from libs.captura import capturar_procesos_reales
-from libs.planificador import planificador
-from libs.visualizacion import (
-    visualizar_cola_listos,
-    visualizar_gantt,
-    visualizar_gantt_grafico,
-)
+import matplotlib.pyplot as plt
+
+_ANCHO_MAXIMO_GANTT = 80
 
 
-def _leer_entero(mensaje: str) -> int:
-    while True:
-        try:
-            return int(input(mensaje).strip())
-        except ValueError:
-            print("Entrada inválida: ingresa un número entero.")
+def _formatear_valor(valor):
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        return f"{valor:g}"
+    return str(valor)
 
 
-def _leer_quantum_menu() -> float:
-    while True:
-        raw = input("Quantum en ms (Enter para 10.0): ").strip()
-        if not raw:
-            return 10.0
-        try:
-            quantum = float(raw)
-        except ValueError:
-            print("Entrada inválida: ingresa un número válido.")
-            continue
-        if not math.isfinite(quantum) or quantum <= 0:
-            print("El quantum debe ser un número finito mayor que cero.")
-            continue
-        return quantum
+def _validar_gantt(gantt):
+    if not isinstance(gantt, list):
+        raise TypeError("gantt debe ser una lista de intervalos")
 
-
-def _calcular_tiempo_ocio(gantt) -> float:
-    tiempo_ocio = 0.0
     fin_anterior = 0
-    for _, inicio, fin in gantt:
-        if inicio > fin_anterior:
-            tiempo_ocio += inicio - fin_anterior
+    for indice, segmento in enumerate(gantt):
+        if not isinstance(segmento, tuple) or len(segmento) != 3:
+            raise ValueError(
+                f"el intervalo en la posición {indice} debe tener "
+                "el formato ((pid, creacion), inicio, fin)"
+            )
+
+        identidad, inicio, fin = segmento
+        if not isinstance(identidad, tuple) or len(identidad) != 2:
+            raise ValueError(
+                f"la identidad del intervalo {indice} debe ser (pid, creacion)"
+            )
+        pid, creacion = identidad
+        if isinstance(pid, bool) or not isinstance(pid, int):
+            raise TypeError(f"el PID del intervalo {indice} debe ser un entero")
+        if (
+            isinstance(creacion, bool)
+            or not isinstance(creacion, (int, float))
+        ):
+            raise TypeError(
+                f"la fecha de creacion del intervalo {indice} debe ser numérica"
+            )
+        if not math.isfinite(creacion):
+            raise ValueError(
+                f"la fecha de creacion del intervalo {indice} debe ser finita"
+            )
+
+        for campo, valor in (("inicio", inicio), ("fin", fin)):
+            if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+                raise TypeError(f"{campo} del intervalo {indice} debe ser numérico")
+            if not math.isfinite(valor):
+                raise ValueError(f"{campo} del intervalo {indice} debe ser finito")
+        if inicio < 0 or fin <= inicio:
+            raise ValueError(
+                f"el intervalo {indice} debe tener inicio no negativo y fin mayor"
+            )
+        if inicio < fin_anterior:
+            raise ValueError("los intervalos del Gantt no pueden superponerse")
+
         fin_anterior = fin
-    return tiempo_ocio
 
 
-def _ejecutar_algoritmo(lista, algoritmo: str, quantum: float) -> None:
-    if algoritmo == "RR":
-        etiqueta_alg = f"RR (quantum: {quantum:g} ms)"
-    else:
-        etiqueta_alg = algoritmo
+def _agrupar_segmentos_gantt(segmentos, anchos):
+    grupos = []
+    grupo_actual = []
 
-    print(f"\nResultados de {etiqueta_alg}")
+    def excede_ancho(grupo):
+        segmentos_grupo = [segmento for segmento, _ in grupo]
+        anchos_grupo = [ancho for _, ancho in grupo]
+        ancho_diagrama = sum(ancho + 3 for ancho in anchos_grupo) + 1
+        tiempos = [_formatear_valor(segmentos_grupo[0][1])]
+        tiempos.extend(
+            _formatear_valor(segmento[2]) for segmento in segmentos_grupo
+        )
+        ancho_tiempos = len("Tiempo (ms): ") + sum(map(len, tiempos))
+        ancho_tiempos += 4 * (len(tiempos) - 1)
+        return max(ancho_diagrama, ancho_tiempos) > _ANCHO_MAXIMO_GANTT
 
-    gantt, tiempo_espera_promedio = planificador(
-        lista,
-        algoritmo=algoritmo,
-        quantum=quantum,
-    )
-    tiempo_total = max((fin for _, _, fin in gantt), default=0)
-    tiempo_ocio = _calcular_tiempo_ocio(gantt)
-
-    visualizar_gantt(gantt)
-    print(f"Tiempo total transcurrido (incluye ocio): {tiempo_total:.2f} ms")
-    print(f"Tiempo ocioso del CPU: {tiempo_ocio:.2f} ms")
-    print(f"Tiempo de espera promedio: {tiempo_espera_promedio:.2f} ms")
-
-    visualizar_gantt_grafico(
-        gantt,
-        titulo=f"Diagrama de Gantt - {etiqueta_alg}",
-    )
-
-
-def _menu_planificador(lista) -> None:
-    opciones = {
-        1: "FCFS",
-        2: "SJF",
-        3: "RR",
-    }
-
-    while True:
-        print("\n--- Menú de planificadores ---")
-        print("1. FCFS (First-Come, First-Served)")
-        print("2. SJF (Shortest Job First)")
-        print("3. RR (Round Robin)")
-        print("4. Todos (FCFS, SJF y RR)")
-        print("0. Salir")
-
-        opcion = _leer_entero("Selecciona una opción (int): ")
-
-        if opcion == 0:
-            print("Saliendo del menú...")
-            break
-        if opcion in opciones:
-            algoritmo = opciones[opcion]
-            quantum = _leer_quantum_menu() if algoritmo == "RR" else 10.0
-            _ejecutar_algoritmo(lista, algoritmo, quantum)
-        elif opcion == 4:
-            quantum = _leer_quantum_menu()
-            for alg in ("FCFS", "SJF", "RR"):
-                _ejecutar_algoritmo(lista, alg, quantum)
+    for segmento, ancho in zip(segmentos, anchos):
+        grupo_candidato = grupo_actual + [(segmento, ancho)]
+        if grupo_actual and excede_ancho(grupo_candidato):
+            grupos.append(grupo_actual)
+            grupo_actual = [(segmento, ancho)]
         else:
-            print("Opción fuera de rango. Elige entre 0 y 4.")
+            grupo_actual = grupo_candidato
+    if grupo_actual:
+        grupos.append(grupo_actual)
+    return grupos
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(
-        description="Captura procesos y selecciona algoritmos desde un menú."
+def visualizar_cola_listos(lista):
+    if isinstance(lista, (str, bytes)) or not isinstance(lista, (list, tuple)):
+        raise TypeError("lista debe ser una lista o tupla de procesos")
+    print("Cola de listos")
+    if not lista:
+        print("No hay procesos para mostrar.")
+        return
+
+    columnas = (
+        ("PID", "pid"),
+        ("Creacion", "creacion"),
+        ("Nombre", "nombre"),
+        ("Llegada (ms)", "llegada"),
+        ("Rafaga (ms)", "rafaga"),
     )
-    parser.add_argument("--limite", type=int, default=10)
-    parser.add_argument("--intervalo", type=float, default=1.0)
-    parser.add_argument("--capturas", type=int, default=10)
-    args = parser.parse_args(argv)
+    filas = []
+    for indice, proceso in enumerate(lista):
+        if not isinstance(proceso, dict):
+            raise TypeError(
+                f"el proceso en la posición {indice} debe ser un diccionario"
+            )
+        for _, campo in columnas:
+            if campo not in proceso:
+                raise ValueError(
+                    f"el proceso en la posición {indice} no tiene el campo {campo!r}"
+                )
+        filas.append(
+            [
+                _formatear_valor(proceso[campo])
+                for _, campo in columnas
+            ]
+        )
 
-    print(
-        f"Capturando {args.capturas} muestras "
-        f"cada {args.intervalo:g} s "
-        f"con un límite de {args.limite}..."
+    anchos = [
+        max(len(titulo), *(len(fila[indice]) for fila in filas))
+        for indice, (titulo, _) in enumerate(columnas)
+    ]
+    encabezado = " | ".join(
+        titulo.ljust(anchos[indice])
+        for indice, (titulo, _) in enumerate(columnas)
     )
-    lista = capturar_procesos_reales(
-        limite=args.limite,
-        intervalo=args.intervalo,
-        capturas=args.capturas,
+    separador = "-+-".join("-" * ancho for ancho in anchos)
+    print(encabezado)
+    print(separador)
+    for fila in filas:
+        print(
+            " | ".join(
+                valor.ljust(anchos[indice])
+                for indice, valor in enumerate(fila)
+            )
+        )
+
+
+def visualizar_gantt(gantt):
+    _validar_gantt(gantt)
+    lineas_salida = ["Diagrama de Gantt"]
+    if not gantt:
+        lineas_salida.append("No hay intervalos de ejecucion para mostrar.")
+        print("\n".join(lineas_salida))
+        return
+
+    etiquetas_proceso = {}
+    segmentos = []
+    fin_anterior = 0
+    for identidad, inicio, fin in gantt:
+        if identidad not in etiquetas_proceso:
+            etiquetas_proceso[identidad] = f"P{len(etiquetas_proceso) + 1}"
+        etiqueta = etiquetas_proceso[identidad]
+        if inicio > fin_anterior:
+            segmentos.append(("OCIO", fin_anterior, inicio))
+        segmentos.append((etiqueta, inicio, fin))
+        fin_anterior = fin
+
+    duracion_total = segmentos[-1][2] - segmentos[0][1]
+    escala = 60 / duracion_total
+    anchos = [
+        max(len(etiqueta), round((fin - inicio) * escala))
+        for etiqueta, inicio, fin in segmentos
+    ]
+    for grupo in _agrupar_segmentos_gantt(segmentos, anchos):
+        segmentos_grupo = [segmento for segmento, _ in grupo]
+        anchos_grupo = [ancho for _, ancho in grupo]
+        borde = "+" + "+".join(
+            "-" * (ancho + 2) for ancho in anchos_grupo
+        ) + "+"
+        linea_etiquetas = "|" + "|".join(
+            " " + segmento[0].center(anchos_grupo[indice]) + " "
+            for indice, segmento in enumerate(segmentos_grupo)
+        ) + "|"
+        tiempos = [_formatear_valor(segmentos_grupo[0][1])]
+        tiempos.extend(
+            _formatear_valor(segmento[2]) for segmento in segmentos_grupo
+        )
+        lineas_salida.extend(
+            [
+                borde,
+                linea_etiquetas,
+                borde,
+                "Tiempo (ms): " + " -> ".join(tiempos),
+                "",
+            ]
+        )
+
+    for identidad, etiqueta in etiquetas_proceso.items():
+        lineas_salida.append(
+            f"{etiqueta} = PID {identidad[0]}, "
+            f"creacion {identidad[1]:g}"
+        )
+    print("\n".join(lineas_salida))
+
+
+def visualizar_gantt_grafico(gantt, titulo="Diagrama de Gantt de CPU"):
+    _validar_gantt(gantt)
+    if not gantt:
+        print("No hay intervalos de ejecucion para graficar.")
+        return
+
+    etiquetas_proceso = {}
+    bloques_por_etiqueta = {}
+    bloques_ocio = []
+    fin_anterior = 0
+
+    for identidad, inicio, fin in gantt:
+        if identidad not in etiquetas_proceso:
+            etiqueta = f"P{len(etiquetas_proceso) + 1}"
+            etiquetas_proceso[identidad] = etiqueta
+            bloques_por_etiqueta[etiqueta] = []
+        etiqueta = etiquetas_proceso[identidad]
+
+        if inicio > fin_anterior:
+            bloques_ocio.append((fin_anterior, inicio - fin_anterior))
+
+        bloques_por_etiqueta[etiqueta].append((inicio, fin - inicio))
+        fin_anterior = fin
+
+    etiquetas = list(bloques_por_etiqueta.keys())
+    tiene_ocio = len(bloques_ocio) > 0
+    filas = etiquetas + (["OCIO"] if tiene_ocio else [])
+
+    fig, ax = plt.subplots(figsize=(10, max(4, 0.75 * len(filas) + 1.5)))
+    cmap = plt.get_cmap("tab10")
+
+    for indice, etiqueta in enumerate(etiquetas):
+        ax.broken_barh(
+            bloques_por_etiqueta[etiqueta],
+            (indice - 0.35, 0.7),
+            facecolors=cmap(indice % 10),
+            edgecolors="black",
+            linewidth=0.8,
+        )
+
+    if tiene_ocio:
+        indice_ocio = len(etiquetas)
+        ax.broken_barh(
+            bloques_ocio,
+            (indice_ocio - 0.35, 0.7),
+            facecolors="#e5e7eb",
+            edgecolors="#6b7280",
+            hatch="//",
+            linewidth=0.8,
+        )
+
+    ax.set_yticks(range(len(filas)))
+    ax.set_yticklabels(filas)
+    ax.invert_yaxis()
+    ax.set_xlabel("Tiempo (ms)")
+    ax.set_ylabel("Segmento")
+    ax.set_title(titulo)
+    ax.grid(axis="x", linestyle="--", alpha=0.5)
+
+    leyenda_texto = " | ".join(
+        f"{etq}: PID {ident[0]} (creacion {ident[1]:g})"
+        for ident, etq in etiquetas_proceso.items()
     )
-
-    visualizar_cola_listos(lista)
-    print(f"Número de procesos: {len(lista)}")
-
-    try:
-        _menu_planificador(lista)
-    except (EOFError, KeyboardInterrupt):
-        print("\nEntrada interrumpida. Saliendo...")
-
-
-if __name__ == "__main__":
-    main()
+    fig.text(0.01, 0.01, leyenda_texto, fontsize=8.5, color="#374151")
+    plt.tight_layout(rect=(0, 0.04, 1, 1))
+    plt.show()
