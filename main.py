@@ -30,15 +30,14 @@ def _ejecutar_algoritmo(lista, algoritmo, quantum, verbose=False, display=False)
     if verbose:
         visualizar_gantt(gantt)
     print(f"Tiempo de espera promedio: {tiempo_espera_promedio:.2f} ms")
-    if gantt or display:
-        visualizar_gantt_grafico(
-            gantt,
-            titulo=f"Diagrama de Gantt - {etiqueta_alg}",
-            display=display,
-        )
+    visualizar_gantt_grafico(
+        gantt,
+        titulo=f"Diagrama de Gantt - {etiqueta_alg}",
+        display=display,
+    )
 
 
-def main(argv=None):
+def main():
     parser = argparse.ArgumentParser(
         description="Captura procesos y los ejecuta con planificadores elegidos."
     )
@@ -57,14 +56,12 @@ def main(argv=None):
         type=str.upper,
         choices=("FCFS", "SJF", "RR", "LOTTERY"),
         default=["SJF"],
-        metavar="ALGORITMO",
         help="uno o mas algoritmos (por defecto: SJF)",
     )
     parser.add_argument(
         "--quantum",
         action="append",
         type=float,
-        metavar="MS",
         help="quantum para RR y LOTTERY; puede repetirse",
     )
     parser.add_argument(
@@ -79,7 +76,7 @@ def main(argv=None):
         action="store_true",
         help="muestra el Gantt con Matplotlib; las imagenes siempre se guardan",
     )
-    args = parser.parse_args(argv)
+    args = parser.parse_args()
 
     if args.boletos <= 0:
         parser.error("--boletos debe ser mayor que cero")

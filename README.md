@@ -152,15 +152,18 @@ se expresa en segundos. `--algoritmos` acepta uno o más valores de entre
 `--quantum` se expresa en milisegundos y puede repetirse. Cada quantum indicado
 se usa para cada algoritmo seleccionado entre RR y Lottery; si no se indica,
 ambos usan 10 ms. `--boletos` establece la base de boletos para prioridad normal
-y para los procesos cuya prioridad no se pueda leer (10 por defecto). En
-Windows, los factores son 0.2 para `IDLE`, 0.5 para `BELOW_NORMAL`, 1 para
-`NORMAL`, 1.5 para `ABOVE_NORMAL`, 2 para `HIGH` y 2.5 para `REALTIME`. En Unix
-se calcula `round(base * 2 ** (-nice / 10))`. El resultado siempre es al menos
-un boleto. Por tanto, una prioridad mayor aumenta la probabilidad de ganar el
-sorteo, pero no garantiza que el proceso se ejecute primero. `-v` o
-`--verbose` muestra el Gantt en texto. Los gráficos se guardan en `img/`
-automáticamente; `-d` o `--display` también los abre con Matplotlib. `-v` y
-`-d` son independientes.
+y para los procesos cuya prioridad no se pueda leer (10 por defecto). La
+prioridad se representa de forma distinta según el sistema operativo:
+Windows usa clases ordenadas de `IDLE` (menor prioridad) a `REALTIME` (mayor);
+Unix usa el valor *nice*, donde un número menor significa mayor prioridad.
+Lottery convierte esas prioridades en boletos: en Windows, los factores son
+0.2 para `IDLE`, 0.5 para `BELOW_NORMAL`, 1 para `NORMAL`, 1.5 para
+`ABOVE_NORMAL`, 2 para `HIGH` y 2.5 para `REALTIME`; en Unix se calcula
+`round(base * 2 ** (-nice / 10))`. El resultado es al menos un boleto, así que
+una prioridad mayor aumenta la probabilidad de ganar el sorteo, pero no
+garantiza que el proceso se ejecute primero. `-v` o `--verbose` muestra el Gantt
+en texto. Los gráficos se guardan en `img/` automáticamente; `-d` o
+`--display` también los abre con Matplotlib. `-v` y `-d` son independientes.
 
 Para guardar la salida de texto del programa en `resultados.txt`:
 
