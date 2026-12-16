@@ -108,17 +108,12 @@ def _round_robin(lista, quantum):
     return gantt, fin
 
 
-def _lottery(lista, quantum=1, rng=None):
-    if rng is None:
-        rng = random
+def _lottery(lista, quantum=1):
+    rng = random
 
     gantt, fin, t = [], {}, 0
     restante = [p["rafaga"] for p in lista]
-    pendientes = [i for i, p in enumerate(lista) if p["rafaga"] > 0]
-
-    for i, p in enumerate(lista):
-        if p["rafaga"] == 0:
-            fin[i] = p["llegada"]
+    pendientes = list(range(len(lista)))
 
     while pendientes:
         listos = [i for i in pendientes if lista[i]["llegada"] <= t]
@@ -136,6 +131,11 @@ def _lottery(lista, quantum=1, rng=None):
             if ganador <= acumulado:
                 elegido = i
                 break
+
+        if restante[elegido] == 0:
+            fin[elegido] = t
+            pendientes.remove(elegido)
+            continue
 
         uso = min(quantum, restante[elegido])
         gantt.append(

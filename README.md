@@ -66,9 +66,9 @@ construir una cola de listos que recibirá el simulador de planificadores.
    se detectó por primera vez el proceso. `rafaga` y `llegada` se expresarán
    en milisegundos.
 5. **Planificar y obtener resultados.** `planificador` recibe la cola y el
-   nombre del algoritmo (`FCFS`, `SJF` o `RR`). Para `RR` también recibe el
-   quantum. Devuelve una tupla con el diagrama de Gantt y el tiempo de espera
-   promedio:
+   nombre del algoritmo (`FCFS`, `SJF`, `RR` o `LOTTERY`). Para `RR` y
+   `LOTTERY` también recibe el quantum. Devuelve una tupla con el diagrama de
+   Gantt y el tiempo de espera promedio:
 
    ```text
    (gantt, espera_promedio)
@@ -77,23 +77,22 @@ construir una cola de listos que recibirá el simulador de planificadores.
    `gantt` es una lista de tuplas `((pid, creacion), inicio, fin)`. El primer
    elemento identifica el proceso mediante su PID y fecha de creación; `inicio`
    y `fin` delimitan el intervalo de ejecución en el diagrama. En `FCFS` y `SJF`
-   no expropiativo, cada intervalo abarca la ráfaga completa. En `RR`, cada
-   intervalo corresponde a un turno y termina cuando el proceso completa su
-   ráfaga o se agota el quantum. `espera_promedio` es el promedio de los tiempos
+   no expropiativo, cada intervalo abarca la ráfaga completa. En `RR` y
+   `LOTTERY`, cada intervalo corresponde a un turno y termina cuando el proceso
+   completa su ráfaga o se agota el quantum. `espera_promedio` es el promedio de los tiempos
    de espera calculados hasta la finalización de cada proceso. Los tiempos de
    planificación usan las mismas unidades que `llegada` y `rafaga`
    (milisegundos en la cola construida por la captura); `creacion` solo forma
    parte de la identidad del proceso. Si la lista está vacía, devuelve
    `([], 0.0)`. Al mostrar el Gantt en terminal, los segmentos se distribuyen
    en filas para que cada línea tenga como máximo 80 caracteres.
-6. **Mostrar los resultados en el terminal.** `visualizar_cola_listos` presenta
-   los procesos capturados en una tabla. La opción `-v` (`--verbose`) muestra
-   también el diagrama de Gantt, incluidos los intervalos de inactividad del
-   CPU. Al final, `main.py` informa el número de procesos de la cola, el tiempo
-   total transcurrido desde `t = 0` hasta el fin del último intervalo (incluye
-   la inactividad), el tiempo ocioso acumulado del CPU y el tiempo de espera
-   promedio. Estas métricas se expresan en milisegundos, salvo el número de
-   procesos.
+6. **Mostrar los resultados.** `main.py` presenta los procesos capturados en
+   una tabla, informa el número de procesos y muestra la suma de sus ráfagas
+   capturadas como tiempo total de CPU. Para cada algoritmo informa el tiempo
+   de espera promedio. `-v` (`--verbose`) muestra el Gantt en texto. Cada Gantt
+   se guarda como PNG en `img/`, con fecha y hora en el título y en el nombre
+   del archivo. `-d` (`--display`) además abre el gráfico con Matplotlib. Los
+   tiempos se expresan en milisegundos.
 
 ## Interpretación de las mediciones
 
@@ -101,6 +100,19 @@ La ráfaga acumulada representa el **tiempo de CPU consumido durante los
 intervalos observados**; no predice cuánto CPU necesita el proceso para
 terminar. Un proceso puede utilizar varios núcleos, por lo que su consumo de
 CPU, expresado en milisegundos, puede superar la duración real de un intervalo.
+
+## Ráfagas de duración cero
+
+Un proceso con ráfaga cero no se da por terminado al llegar: espera su turno
+según la política del planificador (orden de llegada en FCFS y RR, menor ráfaga
+en SJF o sorteo ponderado por boletos en Lottery). Cuando el planificador lo
+atiende, finaliza en el tiempo actual, sin consumir tiempo de CPU ni generar un
+segmento en el diagrama de Gantt. Por tanto, su tiempo de espera puede ser mayor
+que cero.
+
+La captura real normalmente evita que esta situación llegue al planificador,
+porque solo agrega ráfagas observadas positivas. El planificador contempla las
+ráfagas cero como un caso excepcional, por ejemplo, si recibe datos por otra vía.
 
 ## Comandos para ejecutar el proyecto
 
@@ -118,35 +130,39 @@ Para probar la captura de procesos sin ejecutar el programa principal:
 python probar_captura.py --limite 5 --intervalo 0.1 --capturas 10
 ```
 
-Para probar el programa principal:
+Para ejecutar el programa principal con sus valores predeterminados (captura
+configurada por defecto y algoritmo SJF):
 
 ```bash
-python main.py -v
+python main.py -v -d
 ```
 
-Puedes configurar la captura y ejecutar varios algoritmos sobre la misma cola
-de procesos:
+Puedes configurar la captura y seleccionar uno o más algoritmos, incluido
+Lottery:
 
 ```bash
-python main.py -v --limite 5 --intervalo 0.1 --capturas 10 --algoritmos FCFS SJF RR --quantum 2 --quantum 5
+python main.py -v -d --limite 5 --intervalo 0.1 --capturas 10 --algoritmos FCFS SJF RR LOTTERY --quantum 2 --quantum 5 --boletos 10
 ```
 
-`--limite`, `--intervalo` y `--capturas` configuran la captura; `--algoritmos`
-acepta uno o más valores de entre `FCFS`, `SJF` y `RR`. `--intervalo` se
-expresa en segundos. `--quantum` se expresa en milisegundos, igual que las
-ráfagas, y puede repetirse para ejecutar RR con cada valor indicado. Si RR está
-seleccionado y no se indica `--quantum`, se usa 10 ms. `-v` o `--verbose`
-muestra los diagramas de Gantt; sin esa opción, se omiten. Por defecto, se
-ejecuta SJF y se usan los parámetros predeterminados de captura.
+`--limite`, `--intervalo` y `--capturas` configuran la captura; `--intervalo`
+se expresa en segundos. `--algoritmos` acepta uno o más valores de entre
+`FCFS`, `SJF`, `RR` y `LOTTERY`; si se omite, se ejecuta SJF.
+`--quantum` se expresa en milisegundos y puede repetirse. Cada quantum indicado
+se usa para cada algoritmo seleccionado entre RR y Lottery; si no se indica,
+ambos usan 10 ms. `--boletos` define la cantidad de boletos predeterminada por
+proceso para Lottery (10 por defecto). `-v` o `--verbose` muestra el Gantt en
+texto. Los gráficos se guardan en `img/` automáticamente; `-d` o `--display`
+también los abre con Matplotlib. `-v` y `-d` son independientes.
 
-Para guardar la salida del programa en `resultados.txt` en lugar de mostrarla
-en la terminal:
+Para guardar la salida de texto del programa en `resultados.txt`:
 
 ```bash
-python main.py -v --limite 5 --intervalo 0.1 --capturas 10 --algoritmos FCFS SJF RR --quantum 2 --quantum 5 > resultados.txt
+python main.py -v -d --limite 5 --intervalo 0.1 --capturas 10 --algoritmos FCFS SJF RR LOTTERY --quantum 2 --quantum 5 --boletos 10 > resultados.txt
 ```
 
-El operador `>` reemplaza el contenido del archivo si ya existe.
+El operador `>` reemplaza el contenido del archivo si ya existe. Los PNG se
+guardan en `img/` con o sin `-d`; este flag solo controla si se abren las
+ventanas de Matplotlib.
 
 Para ejecutar las pruebas:
 
@@ -154,23 +170,38 @@ Para ejecutar las pruebas:
 python -m unittest discover -s tests -v
 ```
 
-## Prueba recomendada
+## Pruebas recomendadas
 
-Este comando captura procesos durante 15 muestras, separadas por 3 segundos,
-ejecuta los tres planificadores y prueba Round Robin con cuatro quantums. `-v`
-incluye los diagramas de Gantt en la salida guardada:
+### Comparar con quantums altos
+
+Este comando captura hasta 3 procesos nuevos por muestra, durante 5 muestras
+separadas por 3 segundos. Ejecuta los cuatro planificadores y aplica cada
+quantum tanto a RR como a Lottery. `-v` muestra el Gantt en texto y `-d` abre
+los gráficos en Matplotlib; los PNG se guardan automáticamente en `img/`.
 
 ```bash
-python main.py -v --limite 5 --intervalo 3 --capturas 15 --algoritmos FCFS SJF RR --quantum 10 --quantum 100 --quantum 1000 --quantum 10000 > resultados.txt
+python main.py -d -v --limite 3 --intervalo 3 --capturas 5 --algoritmos FCFS SJF RR LOTTERY --quantum 100 --quantum 1000 --quantum 10000 --boletos 10 > resultados.txt
 ```
 
-La captura tarda al menos unos 42 segundos, más el tiempo necesario para tomar
-cada muestra. Mientras se ejecuta, puedes usar el navegador (por ejemplo,
-cargar y recorrer páginas), reproducir música o abrir un juego para observar
-procesos con distinta actividad de CPU. También puedes cerrar normalmente una
-aplicación que ya no necesites; guarda antes cualquier trabajo y no cierres
-procesos del sistema. `resultados.txt` se sobrescribe en cada ejecución y está
-excluido de Git.
+La captura tarda al menos unos 12 segundos, más el tiempo necesario para tomar
+cada muestra. Esta configuración ejecuta cuatro planificaciones de RR y cuatro
+de Lottery, además de una ejecución de FCFS y otra de SJF.
+
+### Comparar con quantums variados
+
+Este comando limita a 2 los procesos nuevos agregados en cada muestra, captura
+10 muestras separadas por 6 segundos y ejecuta los cuatro planificadores. Cada
+quantum indicado se usa tanto para RR como para Lottery. Los resultados de
+texto se guardan en `resultados.txt`; los gráficos se guardan automáticamente
+en `img/`, sin abrir ventanas porque no se incluye `-d`.
+
+```bash
+python main.py --limite 2 --intervalo 6 --capturas 10 --algoritmos FCFS SJF RR LOTTERY --quantum 1 --quantum 10 --quantum 100 --quantum 1000 --quantum 10000 --boletos 10 > resultados.txt
+```
+
+La captura tarda al menos 54 segundos, más el tiempo necesario para tomar cada
+muestra. Esta configuración produce cinco planificaciones de RR y cinco de
+Lottery, además de una ejecución de FCFS y otra de SJF.
 
 ## Estado actual del código
 
@@ -178,15 +209,17 @@ excluido de Git.
   estima sus ráfagas observadas y construye la cola de listos. Valida los
   parámetros `limite`, `intervalo` y `capturas`.
 - [libs/planificador.py](./libs/planificador.py) implementa FCFS, SJF no
-  expropiativo y Round Robin. Devuelve los intervalos del diagrama de Gantt y
-  calcula el tiempo de espera promedio.
+  expropiativo, Round Robin y Lottery. Devuelve los intervalos del diagrama de
+  Gantt y calcula el tiempo de espera promedio.
 - [libs/visualizacion.py](./libs/visualizacion.py) imprime la cola de listos y
-  el diagrama de Gantt en el terminal; divide este último en filas de hasta 80
-  caracteres.
-- [main.py](./main.py) permite configurar la captura y seleccionar uno o más
-  algoritmos. Captura los procesos una sola vez y reutiliza la misma cola para
-  cada planificación; permite ejecutar Round Robin con varios quantums,
-  mostrar los diagramas con `-v` e informa el tiempo total transcurrido, el
-  tiempo ocioso del CPU y el tiempo de espera promedio.
-- [tests/](./tests) contiene pruebas del flujo principal, el planificador y la
-  visualización. Se ejecutan con `python -m unittest discover -s tests -v`.
+  el Gantt en texto, y crea gráficos con Matplotlib. Con cada gráfico crea la
+  carpeta `img/` si hace falta y guarda un PNG con fecha y hora, sin
+  sobrescribir archivos existentes; la opción `display` controla si también
+  se abre la ventana.
+- [main.py](./main.py) permite configurar la captura, seleccionar uno o más
+  algoritmos (FCFS, SJF, RR y Lottery) y repetir quantums para RR y Lottery.
+  La opción `-v` muestra los Gantt en texto; los gráficos se guardan siempre
+  en `img/` y `-d` abre sus ventanas con Matplotlib. Informa la suma de las
+  ráfagas capturadas una vez y el tiempo de espera promedio de cada planificación.
+- [tests/](./tests) contiene pruebas del planificador. Se ejecutan con
+  `python -m unittest discover -s tests -v`.
