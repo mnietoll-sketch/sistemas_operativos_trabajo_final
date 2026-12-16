@@ -13,13 +13,6 @@ from libs.visualizacion import (
 )
 
 
-def _asegurar_boletos(lista, boletos_defecto=10):
-    for proceso in lista:
-        if isinstance(proceso, dict) and "boletos" not in proceso:
-            proceso["boletos"] = boletos_defecto
-    return lista
-
-
 def _ejecutar_algoritmo(lista, algoritmo, quantum, verbose=False, display=False):
     if algoritmo in ("RR", "LOTTERY"):
         etiqueta_alg = f"{algoritmo} (quantum: {quantum:g} ms)"
@@ -52,7 +45,12 @@ def main(argv=None):
     parser.add_argument("--limite", type=int, default=10)
     parser.add_argument("--intervalo", type=float, default=1.0)
     parser.add_argument("--capturas", type=int, default=10)
-    parser.add_argument("--boletos", type=int, default=10)
+    parser.add_argument(
+        "--boletos",
+        type=int,
+        default=10,
+        help="boletos base para prioridad normal y prioridad no disponible",
+    )
     parser.add_argument(
         "--algoritmos",
         nargs="+",
@@ -98,8 +96,8 @@ def main(argv=None):
         limite=args.limite,
         intervalo=args.intervalo,
         capturas=args.capturas,
+        boletos_defecto=args.boletos,
     )
-    _asegurar_boletos(lista, boletos_defecto=args.boletos)
 
     visualizar_cola_listos(lista)
     print(f"Numero de procesos: {len(lista)}")

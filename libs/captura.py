@@ -1,7 +1,33 @@
 import math
+import os
 import time
 
 import psutil
+
+
+def _boletos_por_prioridad(prioridad, boletos_defecto):
+    if prioridad is None:
+        return boletos_defecto
+
+    if os.name == "nt":
+        factores = (
+            (getattr(psutil, "IDLE_PRIORITY_CLASS", None), 0.2),
+            (getattr(psutil, "BELOW_NORMAL_PRIORITY_CLASS", None), 0.5),
+            (getattr(psutil, "NORMAL_PRIORITY_CLASS", None), 1.0),
+            (getattr(psutil, "ABOVE_NORMAL_PRIORITY_CLASS", None), 1.5),
+            (getattr(psutil, "HIGH_PRIORITY_CLASS", None), 2.0),
+            (getattr(psutil, "REALTIME_PRIORITY_CLASS", None), 2.5),
+        )
+        factor = next(
+            (factor for clase, factor in factores if prioridad == clase),
+            None,
+        )
+        if factor is None:
+            return boletos_defecto
+    else:
+        factor = 2 ** (-prioridad / 10)
+
+    return max(1, round(boletos_defecto * factor))
 
 
 def capturar_muestra_procesos():
@@ -21,6 +47,14 @@ def capturar_muestra_procesos():
                 continue
 
             tiempos_cpu = proceso.cpu_times()
+            try:
+                prioridad = proceso.nice()
+            except psutil.AccessDenied:
+                prioridad = None
+            except (psutil.NoSuchProcess, psutil.ZombieProcess):
+                continue
+            except NotImplementedError:
+                prioridad = None
         except (
             psutil.NoSuchProcess,
             psutil.AccessDenied,
@@ -34,22 +68,22 @@ def capturar_muestra_procesos():
             "creacion": creacion,
             "nombre": nombre,
             "cpu_acumulado": tiempos_cpu.user + tiempos_cpu.system,
+            "prioridad": prioridad,
         }
 
     return muestra
 
 
-def capturar_procesos_reales(limite=10, intervalo=1.0, capturas=10):
-    if isinstance(limite, bool) or not isinstance(limite, int):
-        raise TypeError("limite debe ser un entero")
+def capturar_procesos_reales(
+    limite=10,
+    intervalo=1.0,
+    capturas=10,
+    boletos_defecto=10,
+):
     if limite <= 0:
         raise ValueError("limite debe ser mayor que cero")
-    if isinstance(intervalo, bool) or not isinstance(intervalo, (int, float)):
-        raise TypeError("intervalo debe ser un número")
     if not math.isfinite(intervalo) or intervalo <= 0:
         raise ValueError("intervalo debe ser un número finito mayor que cero")
-    if isinstance(capturas, bool) or not isinstance(capturas, int):
-        raise TypeError("capturas debe ser un entero")
     if capturas < 2:
         raise ValueError("capturas debe ser al menos 2 para calcular ráfagas")
 
@@ -81,8 +115,14 @@ def capturar_procesos_reales(limite=10, intervalo=1.0, capturas=10):
             )
             rafaga_ms = round(diferencia_cpu * 1000)
 
+            entrada_existente = entradas_por_proceso.get(clave)
+            if entrada_existente is not None:
+                entrada_existente["boletos"] = _boletos_por_prioridad(
+                    proceso_actual["prioridad"],
+                    boletos_defecto,
+                )
+
             if rafaga_ms > 0:
-                entrada_existente = entradas_por_proceso.get(clave)
                 if entrada_existente is not None:
                     entrada_existente["rafaga"] += rafaga_ms
                 else:
@@ -93,6 +133,10 @@ def capturar_procesos_reales(limite=10, intervalo=1.0, capturas=10):
                             "nombre": proceso_actual["nombre"],
                             "rafaga": rafaga_ms,
                             "llegada": candidato_anterior["llegada"],
+                            "boletos": _boletos_por_prioridad(
+                                proceso_actual["prioridad"],
+                                boletos_defecto,
+                            ),
                         }
                     )
 

@@ -10,6 +10,7 @@ construir una cola de listos que recibirá el simulador de planificadores.
 
 1. **Capturar una muestra del sistema.** Registrar, como mínimo, el PID, la
    fecha de creación, el nombre y el tiempo de CPU acumulado de cada proceso.
+   También se intenta leer su prioridad para calcular sus boletos de Lottery.
 2. **Repetir la captura.** `capturas` indica cuántas muestras se tomarán e
    `intervalo` indica cuánto tiempo se esperará entre ellas, expresado en
    segundos.
@@ -57,14 +58,15 @@ construir una cola de listos que recibirá el simulador de planificadores.
    necesita el planificador. La estructura inicial propuesta es:
 
    ```text
-   pid, creacion, nombre, rafaga, llegada
+   pid, creacion, nombre, rafaga, llegada, boletos
    ```
 
    `creacion` corresponde al instante de creación del proceso informado por el
    sistema operativo. `rafaga` será la suma del tiempo de CPU observado en los
    intervalos registrados. `llegada` representará el instante relativo en que
    se detectó por primera vez el proceso. `rafaga` y `llegada` se expresarán
-   en milisegundos.
+   en milisegundos. `boletos` es el peso usado por Lottery y se muestra en la
+   tabla de la cola de listos.
 5. **Planificar y obtener resultados.** `planificador` recibe la cola y el
    nombre del algoritmo (`FCFS`, `SJF`, `RR` o `LOTTERY`). Para `RR` y
    `LOTTERY` también recibe el quantum. Devuelve una tupla con el diagrama de
@@ -149,10 +151,16 @@ se expresa en segundos. `--algoritmos` acepta uno o más valores de entre
 `FCFS`, `SJF`, `RR` y `LOTTERY`; si se omite, se ejecuta SJF.
 `--quantum` se expresa en milisegundos y puede repetirse. Cada quantum indicado
 se usa para cada algoritmo seleccionado entre RR y Lottery; si no se indica,
-ambos usan 10 ms. `--boletos` define la cantidad de boletos predeterminada por
-proceso para Lottery (10 por defecto). `-v` o `--verbose` muestra el Gantt en
-texto. Los gráficos se guardan en `img/` automáticamente; `-d` o `--display`
-también los abre con Matplotlib. `-v` y `-d` son independientes.
+ambos usan 10 ms. `--boletos` establece la base de boletos para prioridad normal
+y para los procesos cuya prioridad no se pueda leer (10 por defecto). En
+Windows, los factores son 0.2 para `IDLE`, 0.5 para `BELOW_NORMAL`, 1 para
+`NORMAL`, 1.5 para `ABOVE_NORMAL`, 2 para `HIGH` y 2.5 para `REALTIME`. En Unix
+se calcula `round(base * 2 ** (-nice / 10))`. El resultado siempre es al menos
+un boleto. Por tanto, una prioridad mayor aumenta la probabilidad de ganar el
+sorteo, pero no garantiza que el proceso se ejecute primero. `-v` o
+`--verbose` muestra el Gantt en texto. Los gráficos se guardan en `img/`
+automáticamente; `-d` o `--display` también los abre con Matplotlib. `-v` y
+`-d` son independientes.
 
 Para guardar la salida de texto del programa en `resultados.txt`:
 

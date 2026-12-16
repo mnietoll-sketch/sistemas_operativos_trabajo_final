@@ -1,4 +1,3 @@
-import math
 import re
 from datetime import datetime
 from pathlib import Path
@@ -12,53 +11,6 @@ def _formatear_valor(valor):
     if isinstance(valor, (int, float)) and not isinstance(valor, bool):
         return f"{valor:g}"
     return str(valor)
-
-
-def _validar_gantt(gantt):
-    if not isinstance(gantt, list):
-        raise TypeError("gantt debe ser una lista de intervalos")
-
-    fin_anterior = 0
-    for indice, segmento in enumerate(gantt):
-        if not isinstance(segmento, tuple) or len(segmento) != 3:
-            raise ValueError(
-                f"el intervalo en la posición {indice} debe tener "
-                "el formato ((pid, creacion), inicio, fin)"
-            )
-
-        identidad, inicio, fin = segmento
-        if not isinstance(identidad, tuple) or len(identidad) != 2:
-            raise ValueError(
-                f"la identidad del intervalo {indice} debe ser (pid, creacion)"
-            )
-        pid, creacion = identidad
-        if isinstance(pid, bool) or not isinstance(pid, int):
-            raise TypeError(f"el PID del intervalo {indice} debe ser un entero")
-        if (
-            isinstance(creacion, bool)
-            or not isinstance(creacion, (int, float))
-        ):
-            raise TypeError(
-                f"la fecha de creacion del intervalo {indice} debe ser numérica"
-            )
-        if not math.isfinite(creacion):
-            raise ValueError(
-                f"la fecha de creacion del intervalo {indice} debe ser finita"
-            )
-
-        for campo, valor in (("inicio", inicio), ("fin", fin)):
-            if isinstance(valor, bool) or not isinstance(valor, (int, float)):
-                raise TypeError(f"{campo} del intervalo {indice} debe ser numérico")
-            if not math.isfinite(valor):
-                raise ValueError(f"{campo} del intervalo {indice} debe ser finito")
-        if inicio < 0 or fin <= inicio:
-            raise ValueError(
-                f"el intervalo {indice} debe tener inicio no negativo y fin mayor"
-            )
-        if inicio < fin_anterior:
-            raise ValueError("los intervalos del Gantt no pueden superponerse")
-
-        fin_anterior = fin
 
 
 def _agrupar_segmentos_gantt(segmentos, anchos):
@@ -103,8 +55,6 @@ def _guardar_grafico(fig, titulo):
 
 
 def visualizar_cola_listos(lista):
-    if isinstance(lista, (str, bytes)) or not isinstance(lista, (list, tuple)):
-        raise TypeError("lista debe ser una lista o tupla de procesos")
     print("Cola de listos")
     if not lista:
         print("No hay procesos para mostrar.")
@@ -117,23 +67,22 @@ def visualizar_cola_listos(lista):
         ("Llegada (ms)", "llegada"),
         ("Rafaga (ms)", "rafaga"),
     )
+    if any(
+        "boletos" in proceso for proceso in lista
+    ):
+        columnas += (("Boletos", "boletos"),)
+
     filas = []
-    for indice, proceso in enumerate(lista):
-        if not isinstance(proceso, dict):
-            raise TypeError(
-                f"el proceso en la posición {indice} debe ser un diccionario"
-            )
+    for proceso in lista:
+        fila = []
         for _, campo in columnas:
-            if campo not in proceso:
-                raise ValueError(
-                    f"el proceso en la posición {indice} no tiene el campo {campo!r}"
-                )
-        filas.append(
-            [
-                _formatear_valor(proceso[campo])
-                for _, campo in columnas
-            ]
-        )
+            valor = (
+                proceso.get(campo, "-")
+                if campo == "boletos"
+                else proceso[campo]
+            )
+            fila.append(_formatear_valor(valor))
+        filas.append(fila)
 
     anchos = [
         max(len(titulo), *(len(fila[indice]) for fila in filas))
@@ -156,7 +105,6 @@ def visualizar_cola_listos(lista):
 
 
 def visualizar_gantt(gantt):
-    _validar_gantt(gantt)
     lineas_salida = ["Diagrama de Gantt"]
     if not gantt:
         lineas_salida.append("No hay intervalos de ejecucion para mostrar.")
@@ -218,7 +166,6 @@ def visualizar_gantt_grafico(
     titulo="Diagrama de Gantt de CPU",
     display=True,
 ):
-    _validar_gantt(gantt)
     if not gantt:
         print("No hay intervalos de ejecucion para graficar.")
         return

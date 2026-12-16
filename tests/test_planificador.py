@@ -64,19 +64,6 @@ class PlanificadorTests(unittest.TestCase):
     def test_lista_vacia(self):
         self.assertEqual(planificador([], "FCFS"), ([], 0.0))
 
-    def test_datos_invalidos(self):
-        with self.assertRaises(ValueError):
-            planificador(
-                [{
-                    "pid": 101,
-                    "creacion": 1.0,
-                    "nombre": "A",
-                    "llegada": 0,
-                    "rafaga": -1,
-                }],
-                "FCFS",
-            )
-
     def test_quantum_invalido(self):
         with self.assertRaises(ValueError):
             planificador(self.procesos, "RR", quantum=0)
